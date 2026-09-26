@@ -8,12 +8,18 @@ APP="TrackpadSwitcher.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
-swiftc -O -swift-version 5 \
-  -target "$(uname -m)-apple-macos14.0" \
-  *.swift \
-  -o "$APP/Contents/MacOS/TrackpadSwitcher" \
-  -framework Cocoa -framework ApplicationServices -framework ServiceManagement \
-  -framework ScreenCaptureKit -framework SwiftUI
+# Build for Apple Silicon and Intel, then combine into one universal binary.
+BUILD="$(mktemp -d)"
+for arch in arm64 x86_64; do
+  swiftc -O -swift-version 5 \
+    -target "$arch-apple-macos14.0" \
+    *.swift \
+    -o "$BUILD/TrackpadSwitcher-$arch" \
+    -framework Cocoa -framework ApplicationServices -framework ServiceManagement \
+    -framework ScreenCaptureKit -framework SwiftUI
+done
+lipo -create "$BUILD"/TrackpadSwitcher-* -output "$APP/Contents/MacOS/TrackpadSwitcher"
+rm -rf "$BUILD"
 
 # App icon: the app draws it, then sips/iconutil turn it into an .icns.
 ICONDIR="$(mktemp -d)"
