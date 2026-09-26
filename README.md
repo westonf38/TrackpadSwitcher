@@ -47,7 +47,7 @@ minute and avoids them.
 2. **Download and build** the app. In Terminal:
 
    ```sh
-   git clone https://github.com/<your-username>/TrackpadSwitcher.git
+   git clone https://github.com/westonf38/TrackpadSwitcher.git
    cd TrackpadSwitcher
    ./build.sh
    ```
