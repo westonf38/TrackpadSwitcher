@@ -9,10 +9,10 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 
 swiftc -O -swift-version 5 \
-  -target "$(uname -m)-apple-macos13.0" \
+  -target "$(uname -m)-apple-macos14.0" \
   main.swift \
   -o "$APP/Contents/MacOS/TrackpadSwitcher" \
-  -framework Cocoa -framework ApplicationServices -framework ServiceManagement
+  -framework Cocoa -framework ApplicationServices -framework ServiceManagement -framework ScreenCaptureKit
 
 cat > "$APP/Contents/Info.plist" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -26,7 +26,7 @@ cat > "$APP/Contents/Info.plist" <<'EOF'
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>1.0</string>
   <key>CFBundleVersion</key><string>1</string>
-  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
 </dict>
 </plist>
