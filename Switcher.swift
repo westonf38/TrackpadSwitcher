@@ -8,16 +8,81 @@ import ScreenCaptureKit
 // MARK: - Windows
 
 struct SwitcherWindow {
+    enum State {
+        case visible
+        case minimized
+        case hidden       // its app is hidden (Cmd-H)
+    }
+
     let id: CGWindowID
     let pid: pid_t
-    let title: String       // empty without Screen Recording permission
+    let title: String       // empty for visible windows without Screen Recording permission
     let appName: String
     let appIcon: NSImage?
+    var state: State = .visible
 
     var displayTitle: String { title.isEmpty ? appName : "\(appName) – \(title)" }
 }
 
 enum WindowList {
+    /// The windows the switcher shows: the visible ones on the current
+    /// desktop, then (if the setting is on) minimized windows and windows of
+    /// hidden apps.
+    static func forSwitcher() -> [SwitcherWindow] {
+        let visible = onCurrentSpace()
+        guard AppSettings.includeMinimized else { return visible }
+        let shown = Set(visible.map(\.id))
+        return visible + minimizedAndHidden().filter { !shown.contains($0.id) }
+    }
+
+    /// Minimized windows and windows of hidden apps, found through the
+    /// Accessibility API since they aren't on screen. Most recently used first,
+    /// as far as the window server's stacking order tells.
+    static func minimizedAndHidden() -> [SwitcherWindow] {
+        guard AXIsProcessTrusted() else { return [] }
+        let me = ProcessInfo.processInfo.processIdentifier
+        var result: [SwitcherWindow] = []
+
+        for app in NSWorkspace.shared.runningApplications
+        where app.activationPolicy == .regular && app.processIdentifier != me {
+            let axApp = AXUIElementCreateApplication(app.processIdentifier)
+            // Don't let one unresponsive app stall the switcher.
+            AXUIElementSetMessagingTimeout(axApp, 0.25)
+            var ref: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &ref) == .success,
+                  let axWindows = ref as? [AXUIElement]
+            else { continue }
+
+            for w in axWindows {
+                AXUIElementSetMessagingTimeout(w, 0.25)
+                let subrole = AX.string(w, kAXSubroleAttribute)
+                let minimized = AX.bool(w, kAXMinimizedAttribute)
+                // Some apps' windows report themselves as dialogs while minimized,
+                // so accept either for minimized windows.
+                let isStandard = subrole == kAXStandardWindowSubrole as String
+                let isMinimizedDialog = minimized && subrole == kAXDialogSubrole as String
+                guard isStandard || isMinimizedDialog,
+                      minimized || app.isHidden,
+                      let id = WindowActivator.windowID(of: w)
+                else { continue }
+                result.append(SwitcherWindow(
+                    id: id,
+                    pid: app.processIdentifier,
+                    title: AX.string(w, kAXTitleAttribute) ?? "",
+                    appName: app.localizedName ?? "",
+                    appIcon: app.icon,
+                    state: minimized ? .minimized : .hidden))
+            }
+        }
+
+        let stacking = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        var position: [CGWindowID: Int] = [:]
+        for (i, w) in stacking.enumerated() {
+            if let id = w[kCGWindowNumber as String] as? CGWindowID, position[id] == nil { position[id] = i }
+        }
+        return result.sorted { (position[$0.id] ?? .max) < (position[$1.id] ?? .max) }
+    }
+
     /// Normal, visible windows of regular apps on the current desktop, front
     /// to back. Front-to-back stacking order is the order they were last used.
     static func onCurrentSpace() -> [SwitcherWindow] {
@@ -61,16 +126,30 @@ enum WindowActivator {
         return unsafeBitCast(sym, to: GetWindowFn.self)
     }()
 
-    /// Brings one specific window (not just its app) to the front.
+    static func windowID(of element: AXUIElement) -> CGWindowID? {
+        guard let getWindow else { return nil }
+        var id: CGWindowID = 0
+        return getWindow(element, &id) == .success && id != 0 ? id : nil
+    }
+
+    /// Brings one specific window (not just its app) to the front, restoring
+    /// it first if it's minimized or its app is hidden.
     static func activate(_ window: SwitcherWindow) {
+        let running = NSRunningApplication(processIdentifier: window.pid)
+        if running?.isHidden == true { running?.unhide() }
+
         let app = AXUIElementCreateApplication(window.pid)
+        let axWindow = find(window, in: app)
+        if let axWindow, window.state == .minimized {
+            AXUIElementSetAttributeValue(axWindow, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+        }
         AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
-        if let axWindow = find(window, in: app) {
+        if let axWindow {
             AXUIElementSetAttributeValue(axWindow, kAXMainAttribute as CFString, kCFBooleanTrue)
             AXUIElementPerformAction(axWindow, kAXRaiseAction as CFString)
         }
         // Fallback in case the Accessibility calls are refused.
-        NSRunningApplication(processIdentifier: window.pid)?.activate()
+        running?.activate()
     }
 
     private static func find(_ window: SwitcherWindow, in app: AXUIElement) -> AXUIElement? {
@@ -79,11 +158,8 @@ enum WindowActivator {
               let axWindows = ref as? [AXUIElement]
         else { return nil }
 
-        if let getWindow {
-            for w in axWindows {
-                var id: CGWindowID = 0
-                if getWindow(w, &id) == .success && id == window.id { return w }
-            }
+        if let match = axWindows.first(where: { windowID(of: $0) == window.id }) {
+            return match
         }
         if !window.title.isEmpty {
             for w in axWindows {
@@ -95,6 +171,21 @@ enum WindowActivator {
             }
         }
         return nil
+    }
+}
+
+/// Small helpers for reading Accessibility attributes.
+enum AX {
+    static func string(_ element: AXUIElement, _ attribute: String) -> String? {
+        var ref: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &ref) == .success else { return nil }
+        return ref as? String
+    }
+
+    static func bool(_ element: AXUIElement, _ attribute: String) -> Bool {
+        var ref: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &ref) == .success else { return false }
+        return (ref as? Bool) ?? false
     }
 }
 
@@ -187,6 +278,21 @@ final class SwitcherItemView: NSView {
         placeholderView.imageScaling = .scaleProportionallyUpOrDown
         addSubview(placeholderView)
 
+        // Minimized and hidden windows show the app icon with a tag saying why.
+        if window.state != .visible {
+            let tag = NSTextField(labelWithString: window.state == .minimized ? "Minimized" : "Hidden")
+            tag.font = .systemFont(ofSize: 10, weight: .semibold)
+            tag.textColor = .white
+            tag.alignment = .center
+            tag.wantsLayer = true
+            tag.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.6).cgColor
+            tag.layer?.cornerRadius = 4
+            let tagSize = NSSize(width: tag.intrinsicContentSize.width + 10, height: tag.intrinsicContentSize.height + 2)
+            tag.frame = NSRect(x: thumbFrame.maxX - tagSize.width - 4, y: thumbFrame.maxY - tagSize.height - 4,
+                               width: tagSize.width, height: tagSize.height)
+            addSubview(tag)
+        }
+
         let icon = NSImageView(frame: NSRect(x: inset, y: inset, width: labelHeight, height: labelHeight))
         icon.image = window.appIcon
         icon.imageScaling = .scaleProportionallyUpOrDown
@@ -277,7 +383,8 @@ final class SwitcherPanel {
                                  y: size.height - pad - CGFloat(row + 1) * itemSize.height - CGFloat(row) * gap)
             let view = SwitcherItemView(window: window, frame: NSRect(origin: origin, size: itemSize),
                                         thumbSize: thumb, labelHeight: labelHeight, inset: inset)
-            if let image = thumbnails.cached(window.id) { view.setThumbnail(image) }
+            // Minimized and hidden windows always show their app icon.
+            if window.state == .visible, let image = thumbnails.cached(window.id) { view.setThumbnail(image) }
             background.addSubview(view)
             return view
         }
@@ -293,7 +400,7 @@ final class SwitcherPanel {
         // settings never has to upscale a cached thumbnail.
         let captureSize = NSSize(width: max(thumb.width, AppSettings.thumbnailWidthRange.upperBound),
                                  height: max(thumb.height, AppSettings.thumbnailWidthRange.upperBound * AppSettings.thumbnailAspect))
-        thumbnails.capture(windows, maxSize: captureSize, scale: screen.backingScaleFactor) { [weak self] id, image in
+        thumbnails.capture(windows.filter { $0.state == .visible }, maxSize: captureSize, scale: screen.backingScaleFactor) { [weak self] id, image in
             self?.itemViews.first { $0.windowID == id }?.setThumbnail(image)
         }
     }

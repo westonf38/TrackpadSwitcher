@@ -47,13 +47,21 @@ cat > "$APP/Contents/Info.plist" <<'EOF'
   <key>CFBundleExecutable</key><string>TrackpadSwitcher</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>2.0</string>
-  <key>CFBundleVersion</key><string>2</string>
+  <key>CFBundleShortVersionString</key><string>2.1</string>
+  <key>CFBundleVersion</key><string>3</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
 </dict>
 </plist>
 EOF
 
-codesign --force --sign - "$APP"
+# Sign with a local certificate if there is one, so macOS keeps the
+# Accessibility and Screen Recording permissions across rebuilds. Without it
+# the app is signed ad hoc, and each rebuild needs the permissions again.
+IDENTITY="TrackpadSwitcher Local Signing"
+if security find-certificate -c "$IDENTITY" >/dev/null 2>&1; then
+  codesign --force --sign "$IDENTITY" "$APP"
+else
+  codesign --force --sign - "$APP"
+fi
 echo "Built $APP. Move it to /Applications and open it."

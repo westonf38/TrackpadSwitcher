@@ -208,7 +208,7 @@ struct HelpView: View {
         VStack(alignment: .leading, spacing: 18) {
             Illustration { GestureIllustration() }
             Steps([
-                "**Swipe sideways with three fingers** to open the switcher. It shows the windows on the current desktop, most recently used first.",
+                "**Swipe sideways with three fingers** to open the switcher. It shows the windows on the current desktop, most recently used first. To include minimized windows too, turn on \"Include minimized and hidden windows\" in Settings.",
                 "**Keep sliding** to move the highlight. It wraps around at either end.",
                 "**Lift your fingers** to switch to the highlighted window.",
                 "**To cancel**, slide back to the first thumbnail (your current window) before lifting, or put down a fourth finger.",

@@ -81,7 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         case .began(let steps):
             previewHide?.cancel()
             guard AppSettings.enabled else { return }
-            let windows = WindowList.onCurrentSpace()
+            let windows = WindowList.forSwitcher()
             guard !windows.isEmpty else { return }
             selection = index(for: steps, count: windows.count)
             switcher.show(windows, selected: selection)
@@ -110,7 +110,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// Called repeatedly while the size slider moves.
     private func previewSwitcher() {
         let firstShow = !switcher.isVisible
-        let windows = firstShow ? WindowList.onCurrentSpace() : switcher.windows
+        let windows = firstShow ? WindowList.forSwitcher() : switcher.windows
         guard !windows.isEmpty else { return }
         switcher.show(windows, selected: min(1, windows.count - 1), captureThumbnails: firstShow)
 

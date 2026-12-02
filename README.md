@@ -17,6 +17,7 @@ time to adjust it.
 ## Features
 
 - Thumbnails of every open window on the current desktop, most recent first
+- Optional: include minimized windows and windows of hidden apps (restored when picked)
 - Slide to move through them; lift to switch; wraps around at either end
 - Adjustable swipe sensitivity and thumbnail size, with a live preview
 - Built-in, illustrated setup guide for every macOS setting it needs, with

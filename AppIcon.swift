@@ -1,5 +1,5 @@
-// Draws the app icon: a row of window thumbnails with the middle one
-// highlighted, above three fingertips and a sideways arrow. build.sh runs
+// Draws the app icon: the menu bar's "rectangle.stack" symbol in white on a
+// blue-to-purple rounded square. build.sh runs
 // `TrackpadSwitcher --render-icon <png>` to turn this into AppIcon.icns.
 
 import Cocoa
@@ -41,43 +41,14 @@ enum AppIcon {
                    ending: NSColor(srgbRed: 0.38, green: 0.25, blue: 0.86, alpha: 1))?
             .draw(in: bodyPath, angle: -90)
 
-        // Switcher row: three thumbnails, middle one selected.
-        let cardSize = NSSize(width: 196, height: 140)
-        let gap: CGFloat = 40
-        let rowWidth = cardSize.width * 3 + gap * 2
-        let cardY: CGFloat = 520
-        for i in 0..<3 {
-            let rect = NSRect(x: 512 - rowWidth / 2 + CGFloat(i) * (cardSize.width + gap), y: cardY,
-                              width: cardSize.width, height: cardSize.height)
-            let selected = i == 1
-            NSColor.white.withAlphaComponent(selected ? 1 : 0.45).setFill()
-            NSBezierPath(roundedRect: rect, xRadius: 22, yRadius: 22).fill()
-            if selected {
-                let ring = NSBezierPath(roundedRect: rect.insetBy(dx: -22, dy: -22), xRadius: 38, yRadius: 38)
-                ring.lineWidth = 12
-                NSColor.white.setStroke()
-                ring.stroke()
-            }
-        }
-
-        // Three fingertips.
-        NSColor.white.withAlphaComponent(0.92).setFill()
-        for dx in [-120.0, 0.0, 120.0] {
-            NSBezierPath(ovalIn: NSRect(x: 512 + dx - 40, y: 330, width: 80, height: 80)).fill()
-        }
-
-        // Double-headed arrow.
-        let arrow = NSBezierPath()
-        arrow.lineWidth = 22
-        arrow.lineCapStyle = .round
-        arrow.lineJoinStyle = .round
-        let y: CGFloat = 235, left: CGFloat = 322, right: CGFloat = 702, head: CGFloat = 44
-        arrow.move(to: NSPoint(x: left, y: y)); arrow.line(to: NSPoint(x: right, y: y))
-        arrow.move(to: NSPoint(x: left + head, y: y + head)); arrow.line(to: NSPoint(x: left, y: y))
-        arrow.line(to: NSPoint(x: left + head, y: y - head))
-        arrow.move(to: NSPoint(x: right - head, y: y + head)); arrow.line(to: NSPoint(x: right, y: y))
-        arrow.line(to: NSPoint(x: right - head, y: y - head))
-        NSColor.white.withAlphaComponent(0.75).setStroke()
-        arrow.stroke()
+        // The same "rectangle.stack" symbol as the menu bar icon, in white.
+        let config = NSImage.SymbolConfiguration(pointSize: 440, weight: .medium)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [.white]))
+        guard let symbol = NSImage(systemSymbolName: "rectangle.stack", accessibilityDescription: nil)?
+            .withSymbolConfiguration(config)
+        else { return }
+        let size = symbol.size
+        symbol.draw(in: NSRect(x: 512 - size.width / 2, y: 512 - size.height / 2,
+                               width: size.width, height: size.height))
     }
 }

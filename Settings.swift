@@ -15,6 +15,7 @@ enum AppSettings {
         static let reversed = "reversed"
         static let stepWidth = "stepWidth"
         static let thumbnailWidth = "thumbnailWidth"
+        static let includeMinimized = "includeMinimized"
         static let hasCompletedSetup = "hasCompletedSetup"
     }
 
@@ -41,6 +42,9 @@ enum AppSettings {
     static var stepWidth: Float {
         Float(defaults.object(forKey: Key.stepWidth) as? Double ?? defaultStepWidth)
     }
+
+    /// Also list minimized windows and windows of hidden apps.
+    static var includeMinimized: Bool { defaults.bool(forKey: Key.includeMinimized) }
 
     static var thumbnailSize: NSSize {
         let width = defaults.object(forKey: Key.thumbnailWidth) as? Double ?? defaultThumbnailWidth
@@ -138,6 +142,7 @@ struct SettingsView: View {
     @AppStorage(AppSettings.Key.reversed) private var reversed = false
     @AppStorage(AppSettings.Key.stepWidth) private var stepWidth = AppSettings.defaultStepWidth
     @AppStorage(AppSettings.Key.thumbnailWidth) private var thumbnailWidth = AppSettings.defaultThumbnailWidth
+    @AppStorage(AppSettings.Key.includeMinimized) private var includeMinimized = false
     @ObservedObject var loginItem: LoginItem
 
     /// 0 (least sensitive) ... 1 (most sensitive), mapped onto stepWidth.
@@ -174,6 +179,17 @@ struct SettingsView: View {
                     Toggle("Reverse swipe direction", isOn: $reversed)
                 } header: {
                     Text("Swipe")
+                }
+
+                Section {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Toggle("Include minimized and hidden windows", isOn: $includeMinimized)
+                        Text("Also lists windows you've minimized to the Dock and windows of hidden apps, after the visible ones. Picking one restores it.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Windows")
                 }
 
                 Section {
@@ -223,7 +239,7 @@ struct SettingsView: View {
             }
             .formStyle(.grouped)
         }
-        .frame(width: 500, height: 680)
+        .frame(width: 500, height: 760)
     }
 
     private var header: some View {
